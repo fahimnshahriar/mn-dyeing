@@ -366,6 +366,7 @@ table.entry-table td.x{background:rgba(201,106,78,.35) !important;font-weight:70
 .bset-list td.kw{min-width:240px;white-space:normal;}
 @media (max-width:700px){.bset-add{grid-template-columns:1fr;}}
 
+  #filesDet summary::-webkit-details-marker{display:none}
   /* ===== File router (added section, everything scoped with rt-) ===== */
   .rt-section{max-width:1080px;margin:0 auto 0;padding:0 20px;}
   .rt-box{background:var(--card);border:1px solid var(--line);border-radius:8px;}
@@ -446,7 +447,6 @@ table.entry-table td.x{background:rgba(201,106,78,.35) !important;font-weight:70
     <p class="hint">Daily reports: a sheet named "Sheet1" with headers like DATE / MC / CAP / BUYER / ORDER / BATCH NO / QTY / LOAD TIME / UNLOAD TIME / RFT / CATEGORY, matched by header text.<br>Main production file: one block per day, each starting with its own DATE heading row. Mistyped years (like 2047) are matched to their day.</p>
   </div>
 
-  <div id="filesHome" style="display:none;margin-top:40px;"><div class="sec-head"><h2>Final production reports</h2><span class="sec-note">Saved online each time you press Send to Google. Download from any device.</span></div><div id="filesHomeBody"></div></div>
 
   <div id="historyHome" style="display:none;margin-top:40px;"><div class="sec-head"><h2>Saved days</h2><span class="sec-note">Open any saved day to see its machine, buyer and category reports again</span></div><div id="historyHomeBody"></div></div>
 
@@ -487,8 +487,7 @@ table.entry-table td.x{background:rgba(201,106,78,.35) !important;font-weight:70
         <button class="btn small" id="mainFixBtn" style="display:none">Corrected main file</button>
         <button class="btn small" id="mainListBtn" style="display:none">Corrections list · .xlsx</button>
         <button class="btn small primary" id="syncBtn">Update online log</button>
-        <button class="btn small primary" id="gBtn" style="display:none">Send to Google</button>
-        <button class="btn small" id="finalOnlineBtn" style="display:none">Save final reports online</button>
+        <button class="btn small primary" id="gBtn" style="display:none" title="Sends every day to your monthly Google Sheet and saves the FINAL PRODUCTION REPORT (Unit 1 and 2) online for download from any device">Send to Google + save reports online</button>
         <button class="btn small" id="saveDayBtn">Save this day only</button>
       </div>
     </div>
@@ -584,6 +583,7 @@ table.entry-table td.x{background:rgba(201,106,78,.35) !important;font-weight:70
     </div>
   </details>
 </section>
+  <div id="filesHome" style="display:none;margin:18px 0 8px;padding:0 30px;"><details id="filesDet"><summary class="sec-head" style="cursor:pointer;list-style:none"><h2><span id="filesArrow" style="display:inline-block;width:1.1em;transition:transform .15s">&#9656;</span>Final production reports <small id="filesCount" style="opacity:.6;font-weight:400"></small></h2><span class="sec-note">Saved online each time you press Send to Google. Click to open or close.</span></summary><div id="filesHomeBody" style="margin-top:10px"></div></details></div>
 <div class="settings-link"><button type="button" id="prmBtn" title="A separate program that fills the Daily and Monthly Production Report. Not needed every day.">Other tool · Monthly production report maker ↗</button> &nbsp;·&nbsp; <button type="button" id="gSetBtn" title="Change the Google link">Settings · Google link</button></div>
 <script type="text/plain" id="prmHtml"><!doctype html>
 <html lang="en">
@@ -1260,6 +1260,7 @@ async function handleFiles(fileList){
   afterLoad();
 }
 function afterLoad(){
+  if(window.__noShade){ window.__noShade = false; setTimeout(() => toast('No SHADE column was found in the file heading, so SHADE stays empty. Tell me how that column is named.', 'err'), 600); }
   uploadScreen.style.display = 'none'; dayPicker.style.display = 'none';
   dashboard.style.display = 'block'; headActions.style.display = 'flex';
   const isos = loadedIsos();
@@ -1272,7 +1273,7 @@ const loadedIsos = () => [...new Set(STATE.parsed.map(r => r.iso).filter(Boolean
 const HEADER_ALIASES = {
   DATE: ['DATE'], MC: ['MC','MACHINE','M/C'], CAP: ['CAP','CAPACITY'], BUYER: ['BUYER'], ORDER: ['ORDER'],
   BATCH: ['BATCH NO','BATCH'], QTY: ['QTY'], LOAD: ['LOAD TIME','LOAD'], UNLOAD: ['UNLOAD TIME','UNLOAD'],
-  DURATION: ['DURATION'], RFT: ['RFT'], CATEGORY: ['CATEGORY'], SHADE: ['SHADE'], COLOR: ['COLOR'], FABRIC: ['FABRICATION','FABRIC']
+  DURATION: ['DURATION'], RFT: ['RFT'], CATEGORY: ['CATEGORY'], SHADE: ['SHADE','SHADE NO','SHADE NO.','SHADE CODE'], COLOR: ['COLOR'], FABRIC: ['FABRICATION','FABRIC']
 };
 function norm(s){ return (s===null||s===undefined) ? '' : String(s).trim().toUpperCase(); }
 function scoreHeaderRow(row){
@@ -1298,6 +1299,10 @@ function mapColumns(headerRow){
     if(idx === -1 && key === 'BATCH') idx = cells.findIndex(c => c.indexOf('BATCH') === 0);
     colIndex[key] = idx;
   });
+  // a SHADE column whose heading is written differently (SHADE/..., SHADE NO) or left blank right after CATEGORY
+  if(colIndex.SHADE === -1) colIndex.SHADE = cells.findIndex(c => c.indexOf('SHADE') === 0);
+  if(colIndex.SHADE === -1 && colIndex.CATEGORY > -1 && cells[colIndex.CATEGORY + 1] === '' && colIndex.CATEGORY + 1 < cells.length + 1) colIndex.SHADE = colIndex.CATEGORY + 1;
+  if(colIndex.SHADE === -1) window.__noShade = true;
   // the main production sheet has no heading over the DURATION column
   if(colIndex.DURATION === -1 && colIndex.UNLOAD > -1 && colIndex.RFT > colIndex.UNLOAD + 1) colIndex.DURATION = colIndex.UNLOAD + 1;
   return colIndex;
@@ -2154,7 +2159,7 @@ function updateActions(){
   { const n = mainChanges().length, b = $('mainFixBtn'); b.style.display = (STATE.main && STATE.mainBuf) ? '' : 'none'; b.textContent = 'Corrected main file' + (n ? ' (' + n + ' change' + (n>1?'s':'') + ')' : ''); $('mainListBtn').style.display = (STATE.main && STATE.mainBuf && n) ? '' : 'none'; }
   $('saveDayBtn').disabled = !CAP.db || !has.length || !/^\d{4}-/.test(STATE.reportIso);
   $('gBtn').style.display = CAP.db ? 'none' : '';
-  $('finalOnlineBtn').style.display = CAP.db ? 'none' : '';
+  $('saveDayBtn').style.display = CAP.db ? '' : 'none';
   $('gSetBtn').style.display = CAP.db ? 'none' : '';
   $('gBtn').disabled = !STATE.main || !has.length;
   $('syncBtn').style.display = CAP.db ? '' : 'none';
@@ -3627,10 +3632,15 @@ async function loadFinalFiles(){
     try{ const c = JSON.parse(localStorage.getItem('frr_files_cache') || 'null'); if(c) drawFinalFiles(c); }catch(x){}
   }
 }
+(function(){   // open / closed state is remembered on this device
+  const d = document.getElementById('filesDet'); try{ d.open = localStorage.getItem('frr_files_open') === '1'; }catch(e){}
+  const arrow = () => { document.getElementById('filesArrow').style.transform = d.open ? 'rotate(90deg)' : ''; };
+  d.addEventListener('toggle', () => { arrow(); try{ localStorage.setItem('frr_files_open', d.open ? '1' : '0'); }catch(e){} }); arrow();
+})();
 function drawFinalFiles(files){
   const box = $('filesHome'), body = $('filesHomeBody');
   if(!files.length){ box.style.display = 'none'; return; }
-  box.style.display = 'block';
+  box.style.display = 'block'; $('filesCount').textContent = '(' + files.length + ')';
   body.innerHTML = '<div style="display:flex;flex-direction:column;gap:6px">' + files.map(f => `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 10px;border:1px solid var(--line,#2a3a44);border-radius:8px"><span style="word-break:break-word">${esc(f.name)}<br><small style="opacity:.6">${(f.size/1024).toFixed(0)} KB</small></span><button class="btn small primary" data-fid="${esc(f.id)}" data-fname="${esc(f.name)}">Download</button></div>`).join('') + '</div>';
   body.querySelectorAll('[data-fid]').forEach(b => b.onclick = async () => {
     const old = b.textContent; b.textContent = '...'; b.disabled = true;
@@ -3643,12 +3653,6 @@ function drawFinalFiles(files){
     b.textContent = old; b.disabled = false;
   });
 }
-$('finalOnlineBtn').addEventListener('click', async () => {
-  if(busy || !STATE.reportIso) return; busy = true; const btn = $('finalOnlineBtn'), old = btn.textContent; btn.textContent = 'Saving...';
-  try{ aggregate(); const d = await saveFinalOnline(); toast(d.length ? 'Saved online: ' + d.length + ' final report' + (d.length === 1 ? '' : 's') : 'Nothing to save', d.length ? 'ok' : 'err'); loadFinalFiles(); }
-  catch(e){ toast('Could not save online: ' + (e && e.message || e), 'err'); }
-  finally{ busy = false; btn.textContent = old; }
-});
 async function sendToGoogle(){
   if(busy || !STATE.main) return;
   let g = GCFG();
