@@ -3641,7 +3641,14 @@ function drawFinalFiles(files){
   const box = $('filesHome'), body = $('filesHomeBody');
   if(!files.length){ box.style.display = 'none'; return; }
   box.style.display = 'block'; $('filesCount').textContent = '(' + files.length + ')';
-  body.innerHTML = '<div style="display:flex;flex-direction:column;gap:6px">' + files.map(f => `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 10px;border:1px solid var(--line,#2a3a44);border-radius:8px"><span style="word-break:break-word">${esc(f.name)}<br><small style="opacity:.6">${(f.size/1024).toFixed(0)} KB</small></span><button class="btn small primary" data-fid="${esc(f.id)}" data-fname="${esc(f.name)}">Download</button></div>`).join('') + '</div>';
+  /* one small box (about 1 inch) per date, with a Unit 1 and a Unit 2 button inside */
+  const byDay = {};
+  files.forEach(f => { const k = f.iso || (f.name.match(/\d+ [A-Z]{3} \d+/) || [f.name])[0]; (byDay[k] = byDay[k] || {o:[]}); const m = /UNIT-?\s*(\d)/i.exec(f.name); if(m && (m[1] === '1' || m[1] === '2') && !byDay[k][m[1]]) byDay[k][m[1]] = f; else byDay[k].o.push(f); });
+  const btn = (f, t) => f ? `<button class="btn small primary" style="padding:3px 0;flex:1;font-size:12px" data-fid="${esc(f.id)}" data-fname="${esc(f.name)}" title="${esc(f.name)}">${t}</button>` : `<button class="btn small" style="padding:3px 0;flex:1;font-size:12px;opacity:.35" disabled>${t}</button>`;
+  body.innerHTML = '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px">' + Object.keys(byDay).sort().reverse().map(k => {
+    const d = byDay[k], lab = /^\d{4}-/.test(k) ? labelOf(k) : k;
+    return `<div style="height:96px;box-sizing:border-box;padding:8px;border:1px solid var(--line,#2a3a44);border-radius:8px;display:flex;flex-direction:column;justify-content:space-between"><b style="font-size:13px;text-align:center">${esc(lab)}</b><div style="display:flex;gap:5px">${btn(d[1], 'Unit 1')}${btn(d[2], 'Unit 2')}</div>${d.o.map(f => btn(f, esc(f.name.slice(0, 14)))).join('')}</div>`;
+  }).join('') + '</div>';
   body.querySelectorAll('[data-fid]').forEach(b => b.onclick = async () => {
     const old = b.textContent; b.textContent = '...'; b.disabled = true;
     try{
